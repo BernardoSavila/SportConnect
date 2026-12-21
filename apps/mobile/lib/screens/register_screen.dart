@@ -19,6 +19,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordController = TextEditingController();
   final _teamCodeController = TextEditingController();
   final _teamNameController = TextEditingController();
+  final _inviteTokenController = TextEditingController();
   bool _isCoach = false;
   String _creatorRole = 'coach'; // 'coach' ou 'admin' — só relevante ao criar equipa nova
   bool _creatingTeam = false;
@@ -32,8 +33,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
       setState(() => _error = 'Preenche o nome, email e uma password com pelo menos 8 caracteres.');
       return;
     }
-    if (!_creatingTeam && _teamCodeController.text.trim().isEmpty) {
-      setState(() => _error = 'Precisas do código da tua equipa (pede-o ao treinador).');
+    final inviteToken = _inviteTokenController.text.trim();
+    if (!_creatingTeam && inviteToken.isEmpty && _teamCodeController.text.trim().isEmpty) {
+      setState(() => _error = 'Precisas do código da equipa ou do código de convite do email.');
       return;
     }
     if (_creatingTeam && _teamNameController.text.trim().isEmpty) {
@@ -50,8 +52,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
             email: _emailController.text.trim(),
             password: _passwordController.text,
             role: _creatingTeam ? _creatorRole : (_isCoach ? 'coach' : 'athlete'),
-            teamCode: _creatingTeam ? null : _teamCodeController.text.trim(),
+            teamCode: _creatingTeam || inviteToken.isNotEmpty ? null : _teamCodeController.text.trim(),
             teamName: _creatingTeam ? _teamNameController.text.trim() : null,
+            inviteToken: !_creatingTeam && inviteToken.isNotEmpty ? inviteToken : null,
           );
       if (!mounted) return;
 
@@ -254,6 +257,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             Text(
                               'Pede este código ao teu treinador ou a quem criou a equipa.',
                               style: TextStyle(color: Colors.grey.shade500, fontSize: 11.5),
+                            ),
+                            const SizedBox(height: 14),
+                            TextField(
+                              controller: _inviteTokenController,
+                              decoration: const InputDecoration(
+                                labelText: 'Código de convite (do email)',
+                                hintText: 'Só se recebeste um convite por email',
+                                prefixIcon: Icon(Icons.mail_outline),
+                              ),
                             ),
                             const SizedBox(height: 6),
                             SwitchListTile(

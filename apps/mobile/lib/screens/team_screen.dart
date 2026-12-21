@@ -65,7 +65,12 @@ class _TeamScreenState extends State<TeamScreen> {
                 if (!memberSnap.hasData) {
                   return const ShimmerList();
                 }
-                final members = memberSnap.data!;
+                // Admin não faz parte da equipa; o treinador fica sempre primeiro.
+                final all = memberSnap.data!.where((m) => m.role != 'admin').toList();
+                final members = [
+                  ...all.where((m) => m.role == 'coach'),
+                  ...all.where((m) => m.role != 'coach'),
+                ];
                 return FutureBuilder<List<RankingEntry>>(
                   future: _rankingFuture,
                   builder: (context, rankSnap) {

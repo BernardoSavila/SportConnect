@@ -28,5 +28,7 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>A SportConnect usa o microfone para gravar mensagens de voz no chat da equipa.</string>
 </dict>
 </plist>

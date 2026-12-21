@@ -8,6 +8,7 @@ import '../models/team_info.dart';
 import '../models/user.dart';
 import '../services/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/avatar_edit.dart';
 import '../widgets/confetti_overlay.dart';
 import 'login_screen.dart';
 
@@ -43,7 +44,6 @@ class _CoachPanelScreenState extends State<CoachPanelScreen> {
 
   // Definições da conta (o Treinador não tem aba "Perfil" própria, por
   // isso estas opções ficam aqui, tal como já existem para o Atleta).
-  bool _notificationsEnabled = true;
 
   @override
   void initState() {
@@ -52,43 +52,62 @@ class _CoachPanelScreenState extends State<CoachPanelScreen> {
     final teamId = app.currentUser?.teamId ?? 1;
     _membersFuture = app.api.getTeamMembers(teamId);
     _teamFuture = app.api.getTeam(teamId);
-    _loadNotificationPref();
-  }
-
-  Future<void> _loadNotificationPref() async {
-    final app = context.read<AppState>();
-    final saved = await app.api.getPref('notifications_enabled');
-    if (!mounted) return;
-    setState(() => _notificationsEnabled = saved != 'false');
-  }
-
-  Future<void> _toggleNotifications(bool value) async {
-    setState(() => _notificationsEnabled = value);
-    await context.read<AppState>().api.savePref('notifications_enabled', value.toString());
   }
 
   Future<void> _editProfile(AppUser? user) async {
     final nameCtrl = TextEditingController(text: user?.name ?? '');
+    Uint8List? pickedBytes;
+    String? pickedName;
 
     final saved = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Editar perfil'),
-        content: TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Nome')),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
-          FilledButton(
-            style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16)),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Guardar'),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Editar perfil'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AvatarEditField(
+                  name: user?.name ?? '',
+                  avatarUrl: user?.avatarUrl,
+                  pickedBytes: pickedBytes,
+                  onPick: () async {
+                    final photo = await pickProfilePhoto();
+                    if (photo == null) return;
+                    setDialogState(() {
+                      pickedBytes = photo.bytes;
+                      pickedName = photo.name;
+                    });
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Nome')),
+              ],
+            ),
           ),
-        ],
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
+            FilledButton(
+              style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16)),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Guardar'),
+            ),
+          ],
+        ),
       ),
     );
 
     if (saved != true || !mounted) return;
     final name = nameCtrl.text.trim();
-    final error = await context.read<AppState>().updateProfile(name: name.isEmpty ? null : name);
+    final app = context.read<AppState>();
+    final photoBytes = pickedBytes;
+    String? error;
+    if (photoBytes != null) {
+      final ok = await app.updateAvatar(photoBytes, pickedName ?? 'foto.jpg');
+      if (!ok) error = 'Não foi possível atualizar a foto.';
+    }
+    error ??= await app.updateProfile(name: name.isEmpty ? null : name);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -458,13 +477,19 @@ class _CoachPanelScreenState extends State<CoachPanelScreen> {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('É um jogo?'),
-                      subtitle: const Text('Desligado = treino'),
-                      value: _isMatch,
-                      activeColor: AppColors.coral,
-                      onChanged: (v) => setState(() => _isMatch = v),
+                    const Text('Tipo de evento', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.textDark, fontSize: 14)),
+                    const SizedBox(height: 8),
+                    // Duas opções exclusivas: ou é treino, ou é jogo.
+                    SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(value: false, label: Text('Treino'), icon: Icon(Icons.fitness_center)),
+                          ButtonSegment(value: true, label: Text('Jogo'), icon: Icon(Icons.sports_soccer)),
+                        ],
+                        selected: {_isMatch},
+                        onSelectionChanged: (selection) => setState(() => _isMatch = selection.first),
+                      ),
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
@@ -623,15 +648,6 @@ class _CoachPanelScreenState extends State<CoachPanelScreen> {
                   iconColor: AppColors.textMuted,
                   title: 'Definições da conta',
                   children: [
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: _notificationsEnabled,
-                      onChanged: _toggleNotifications,
-                      activeColor: AppColors.primaryBlue,
-                      title: const Text('Notificações', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.textDark, fontSize: 14)),
-                      subtitle: const Text('Avisos de novos eventos e mensagens', style: TextStyle(color: AppColors.textMuted, fontSize: 11.5)),
-                    ),
-                    const Divider(height: 1, color: AppColors.background),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.lock_outline, color: AppColors.textMuted),

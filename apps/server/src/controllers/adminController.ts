@@ -1,7 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
 import PDFDocument from 'pdfkit';
 import bcrypt from 'bcryptjs';
-import { User, Team, CoachHistory, Event, Attendance, Post, Achievement, Poll, GameStat, MembershipHistory, AuditLog } from '../models';
+import crypto from 'crypto';
+import { User, Team, CoachHistory, Event, Attendance, Post, Achievement, Poll, GameStat, MembershipHistory, AuditLog, Invite } from '../models';
+import { sendInviteEmail } from '../utils/mailer';
 import { ApiError } from '../middleware/error';
 
 // Regista uma ação administrativa para responsabilização institucional —
@@ -346,6 +348,7 @@ export async function getTeamRoster(req: Request, res: Response, next: NextFunct
         position: m.position,
         jersey_number: m.jersey_number,
         attendance_rate: attendanceRate,
+        is_active: m.is_active,
         present_count: present.length,
         total_decided: decided.length,
         points,
@@ -420,6 +423,85 @@ export async function removeAthlete(req: Request, res: Response, next: NextFunct
       `Removeu ${wasAssistantCoach ? 'o treinador-adjunto' : 'o atleta'} ${memberName} da equipa`
     );
     res.status(200).json({ message: `${memberName} foi removido(a) da equipa` });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ---------------------------------------------------------------
+// POST /admin/invites — convida alguém por email (atleta ou treinador-adjunto)
+// ---------------------------------------------------------------
+export async function createInvite(req: Request, res: Response, next: NextFunction) {
+  try {
+    const team = await getOwnTeam(req);
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const role = req.body?.role === 'coach' ? 'coach' : req.body?.role === 'athlete' ? 'athlete' : null;
+    if (!email || !email.includes('@')) throw new ApiError(400, 'Indica um email válido');
+    if (!role) throw new ApiError(400, 'O papel tem de ser "athlete" ou "coach"');
+
+    const existingUser = await User.findOne({ where: { email } });
+    if (existingUser) {
+      throw new ApiError(409, existingUser.team_id === team.id
+        ? 'Esse email já pertence a um membro da equipa'
+        : 'Esse email já tem uma conta no SportConnect');
+    }
+
+    const token = crypto.randomBytes(16).toString('hex');
+    const expires_at = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const invite = await Invite.create({ team_id: team.id, email, role, token, expires_at, created_by: req.user!.id });
+
+    try {
+      await sendInviteEmail(email, team.name, token, role);
+    } catch {
+      await invite.destroy();
+      throw new ApiError(502, 'Não foi possível enviar o email de convite. Tenta novamente.');
+    }
+
+    await logAction(
+      team.id,
+      req.user!.id,
+      'invite_member',
+      `Convidou ${email} como ${role === 'coach' ? 'treinador-adjunto' : 'atleta'}`
+    );
+    res.status(201).json({ message: `Convite enviado para ${email}`, expires_at });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ---------------------------------------------------------------
+// PATCH /admin/members/:userId/active — desativa ou reativa uma conta da equipa
+// ---------------------------------------------------------------
+export async function setMemberActive(req: Request, res: Response, next: NextFunction) {
+  try {
+    const team = await getOwnTeam(req);
+    const userId = Number(req.params.userId);
+    const active = req.body?.active;
+    if (typeof active !== 'boolean') throw new ApiError(400, 'active tem de ser true ou false');
+
+    const member = await User.findByPk(userId);
+    if (!member || member.team_id !== team.id) {
+      throw new ApiError(404, 'Membro não encontrado nesta equipa');
+    }
+    if (member.id === req.user!.id) throw new ApiError(400, 'Não podes desativar a tua própria conta');
+    if (member.role === 'admin') throw new ApiError(400, 'Não é possível desativar um Admin');
+    if (!active && member.role === 'coach') {
+      const principal = await getCurrentCoach(team.id);
+      if (principal && principal.id === member.id) {
+        throw new ApiError(400, 'Este é o treinador principal — transfere o treinador antes de o desativar');
+      }
+    }
+
+    member.is_active = active;
+    await member.save();
+
+    await logAction(
+      team.id,
+      req.user!.id,
+      active ? 'reactivate_member' : 'deactivate_member',
+      `${active ? 'Reativou' : 'Desativou'} a conta de ${member.name}`
+    );
+    res.status(200).json({ message: `Conta de ${member.name} ${active ? 'reativada' : 'desativada'}` });
   } catch (err) {
     next(err);
   }

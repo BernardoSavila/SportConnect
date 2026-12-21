@@ -1,11 +1,17 @@
+import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/admin_models.dart';
+import '../models/event.dart';
 import '../models/post.dart';
+import '../models/team_poll.dart';
 import '../models/user.dart';
 import '../services/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/avatar_edit.dart';
 import 'login_screen.dart';
 import 'coach_history_screen.dart';
 import 'membership_history_screen.dart';
@@ -25,9 +31,22 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   late Future<List<RosterEntry>> _rosterFuture;
   late Future<CoachActivityStats?> _coachStatsFuture;
   late Future<List<FeedPost>> _myAnnouncementsFuture;
+  late Future<(List<TeamEvent>, List<RosterEntry>, AdminStats)> _overviewFuture;
+  late Future<(List<FeedPost>, List<TeamPoll>, List<RosterEntry>)> _moderationFuture;
   bool _generatingReport = false;
   final _announcementController = TextEditingController();
   bool _publishingAnnouncement = false;
+  XFile? _announcementImage;
+  final _inviteEmailController = TextEditingController();
+  String _inviteRole = 'athlete';
+  bool _sendingInvite = false;
+
+  @override
+  void dispose() {
+    _inviteEmailController.dispose();
+    _announcementController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -44,6 +63,18 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     _rosterFuture = api.getTeamRoster();
     _coachStatsFuture = api.getCoachActivityStats();
     _myAnnouncementsFuture = api.getFeed(teamId).then((posts) => posts.where((p) => p.authorId == myId).toList());
+    _overviewFuture = () async {
+      final events = await api.getEvents(teamId);
+      final roster = await _rosterFuture;
+      final stats = await _statsFuture;
+      return (events, roster, stats);
+    }();
+    _moderationFuture = () async {
+      final posts = await api.getFeed(teamId);
+      final polls = await api.getPolls(teamId);
+      final roster = await _rosterFuture;
+      return (posts, polls, roster);
+    }();
   }
 
   Future<void> _refresh() async {
@@ -382,7 +413,395 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
 
   // ---------------- Relatório PDF ----------------
 
+  // ---------------- Visão geral ----------------
+
+  String _fmtShortDateTime(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} · ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+  Widget _overviewCard() {
+    return FutureBuilder<(List<TeamEvent>, List<RosterEntry>, AdminStats)>(
+      future: _overviewFuture,
+      builder: (context, snap) {
+        Widget body;
+        if (snap.hasError) {
+          body = const Text('Não foi possível carregar a visão geral.', style: TextStyle(color: AppColors.textMuted));
+        } else if (!snap.hasData) {
+          body = const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()));
+        } else {
+          final (events, roster, stats) = snap.data!;
+          final now = DateTime.now();
+          final next = events.where((e) => e.startTime.isAfter(now)).toList()
+            ..sort((a, b) => a.startTime.compareTo(b.startTime));
+          final nextThree = next.take(3).toList();
+          final low = roster
+              .where((r) => r.attendanceRate != null && r.totalDecided > 0 && r.attendanceRate! < 50)
+              .toList()
+            ..sort((a, b) => a.attendanceRate!.compareTo(b.attendanceRate!));
+
+          body = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text.rich(TextSpan(
+                style: const TextStyle(color: AppColors.textDark, fontSize: 14),
+                children: [
+                  const TextSpan(text: 'Assiduidade geral: ', style: TextStyle(fontWeight: FontWeight.w600)),
+                  TextSpan(
+                    text: '${stats.attendanceRate}%',
+                    style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.mint),
+                  ),
+                ],
+              )),
+              const Text('Média de todos os eventos com presenças registadas.',
+                  style: TextStyle(color: AppColors.textMuted, fontSize: 11.5)),
+              const SizedBox(height: 14),
+              const Text('Próximos eventos', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.textDark)),
+              const SizedBox(height: 6),
+              if (nextThree.isEmpty)
+                const Text('Nenhum evento agendado.', style: TextStyle(color: AppColors.textMuted, fontSize: 13))
+              else
+                for (final e in nextThree)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      children: [
+                        Icon(
+                          e.type == 'match' ? Icons.sports_soccer : Icons.fitness_center,
+                          size: 16,
+                          color: e.type == 'match' ? AppColors.coral : AppColors.primaryBlue,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(e.title,
+                              maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: AppColors.textDark, fontSize: 13.5)),
+                        ),
+                        Text(_fmtShortDateTime(e.startTime),
+                            style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                      ],
+                    ),
+                  ),
+              const SizedBox(height: 12),
+              const Text('Atletas abaixo de 50%', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.textDark)),
+              const SizedBox(height: 6),
+              if (low.isEmpty)
+                const Text('Nenhum atleta abaixo de 50%.', style: TextStyle(color: AppColors.textMuted, fontSize: 13))
+              else
+                for (final r in low)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(r.name,
+                              maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: AppColors.textDark, fontSize: 13.5)),
+                        ),
+                        Text('${r.attendanceRate}% (${r.presentCount}/${r.totalDecided})',
+                            style: const TextStyle(color: AppColors.coral, fontSize: 12, fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                  ),
+            ],
+          );
+        }
+
+        return Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18), boxShadow: AppShadows.soft),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.dashboard_rounded, color: AppColors.primaryBlue, size: 20),
+                  SizedBox(width: 8),
+                  Text('Visão geral', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.textDark)),
+                ],
+              ),
+              const SizedBox(height: 14),
+              body,
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // ---------------- Membros: convites e contas ----------------
+
+  Future<void> _toggleMemberActive(RosterEntry member) async {
+    final deactivate = member.isActive;
+    final confirmed = await _confirmAction(
+      deactivate ? 'Desativar conta' : 'Reativar conta',
+      deactivate
+          ? '${member.name} deixa de conseguir entrar na app até ser reativado(a). O histórico mantém-se.'
+          : '${member.name} volta a conseguir entrar na app.',
+      deactivate ? 'Desativar' : 'Reativar',
+    );
+    if (!confirmed || !mounted) return;
+    final err = await context.read<AppState>().api.setMemberActive(member.id, !deactivate);
+    if (!mounted) return;
+    setState(_reload);
+    _snack(
+      err == null,
+      deactivate ? 'Conta de ${member.name} desativada.' : 'Conta de ${member.name} reativada.',
+      err ?? 'Não foi possível alterar a conta.',
+    );
+  }
+
+  Future<void> _sendInvite() async {
+    final email = _inviteEmailController.text.trim();
+    if (!email.contains('@')) {
+      _snack(false, '', 'Indica um email válido.');
+      return;
+    }
+    setState(() => _sendingInvite = true);
+    final err = await context.read<AppState>().api.inviteMember(email: email, role: _inviteRole);
+    if (!mounted) return;
+    setState(() {
+      _sendingInvite = false;
+      if (err == null) _inviteEmailController.clear();
+    });
+    _snack(err == null, 'Convite enviado para $email.', err ?? 'Não foi possível enviar o convite.');
+  }
+
+  Widget _inviteCard() {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18), boxShadow: AppShadows.soft),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.person_add_alt_1_outlined, color: AppColors.primaryBlue, size: 20),
+              SizedBox(width: 8),
+              Text('Convidar membro', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.textDark)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Enviamos um convite por email. A pessoa cria a conta com esse email e o código do convite. O convite é de uso único e expira em 7 dias.',
+            style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _inviteEmailController,
+            keyboardType: TextInputType.emailAddress,
+            decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.mail_outline)),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'athlete', label: Text('Atleta'), icon: Icon(Icons.directions_run)),
+                ButtonSegment(value: 'coach', label: Text('Treinador-adjunto'), icon: Icon(Icons.sports_outlined)),
+              ],
+              selected: {_inviteRole},
+              onSelectionChanged: (sel) => setState(() => _inviteRole = sel.first),
+            ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _sendingInvite ? null : _sendInvite,
+              icon: _sendingInvite
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.send_rounded),
+              label: Text(_sendingInvite ? 'A enviar…' : 'Enviar convite'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------- Moderação de conteúdo ----------------
+
+  Future<bool> _confirmAction(String title, String message, String action) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancelar')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.coral),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  void _snack(bool ok, String okMsg, String errMsg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: ok ? AppColors.mint : AppColors.coral,
+        content: Text(ok ? okMsg : errMsg),
+      ),
+    );
+  }
+
+  Future<void> _togglePin(FeedPost post) async {
+    final ok = await context.read<AppState>().api.updatePost(post.id, isPinned: !post.isPinned);
+    if (!mounted) return;
+    setState(_reload);
+    _snack(
+      ok,
+      post.isPinned ? 'Publicação desafixada.' : 'Publicação fixada no topo do feed.',
+      'Não foi possível alterar a fixação.',
+    );
+  }
+
+  Future<void> _deleteModeratedPost(FeedPost post) async {
+    final confirmed = await _confirmAction(
+      'Eliminar publicação',
+      'Tens a certeza que queres eliminar esta publicação? Esta ação não pode ser desfeita.',
+      'Eliminar',
+    );
+    if (!confirmed || !mounted) return;
+    final ok = await context.read<AppState>().api.deletePost(post.id);
+    if (!mounted) return;
+    setState(_reload);
+    _snack(ok, 'Publicação eliminada.', 'Não foi possível eliminar a publicação.');
+  }
+
+  Future<void> _deleteModeratedPoll(TeamPoll poll) async {
+    final confirmed = await _confirmAction(
+      'Eliminar sondagem',
+      'Tens a certeza que queres eliminar esta sondagem? Os votos já registados também se perdem.',
+      'Eliminar',
+    );
+    if (!confirmed || !mounted) return;
+    final ok = await context.read<AppState>().api.deletePoll(poll.id);
+    if (!mounted) return;
+    setState(_reload);
+    _snack(ok, 'Sondagem eliminada.', 'Não foi possível eliminar a sondagem.');
+  }
+
+  Widget _moderationCard() {
+    return FutureBuilder<(List<FeedPost>, List<TeamPoll>, List<RosterEntry>)>(
+      future: _moderationFuture,
+      builder: (context, snap) {
+        Widget body;
+        if (snap.hasError) {
+          body = const Text('Não foi possível carregar o conteúdo da equipa.', style: TextStyle(color: AppColors.textMuted));
+        } else if (!snap.hasData) {
+          body = const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()));
+        } else {
+          final (posts, polls, roster) = snap.data!;
+          final names = {for (final r in roster) r.id: r.name};
+          final sorted = [...posts]..sort((a, b) {
+              if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
+              return b.createdAt.compareTo(a.createdAt);
+            });
+
+          body = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Publicações', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.textDark)),
+              const SizedBox(height: 6),
+              if (sorted.isEmpty)
+                const Text('Ainda não há publicações na equipa.', style: TextStyle(color: AppColors.textMuted, fontSize: 13))
+              else
+                for (final p in sorted)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${names[p.authorId] ?? 'Utilizador #${p.authorId}'}${p.isPinned ? ' · Fixada' : ''}',
+                                style: const TextStyle(color: AppColors.textMuted, fontSize: 11.5, fontWeight: FontWeight.w700),
+                              ),
+                              Text(p.content,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: AppColors.textDark, fontSize: 13.5)),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: p.isPinned ? 'Desafixar' : 'Fixar no topo',
+                          icon: Icon(p.isPinned ? Icons.push_pin : Icons.push_pin_outlined, color: AppColors.primaryBlue),
+                          onPressed: () => _togglePin(p),
+                        ),
+                        IconButton(
+                          tooltip: 'Eliminar',
+                          icon: const Icon(Icons.delete_outline, color: AppColors.coral),
+                          onPressed: () => _deleteModeratedPost(p),
+                        ),
+                      ],
+                    ),
+                  ),
+              const SizedBox(height: 12),
+              const Text('Sondagens', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.textDark)),
+              const SizedBox(height: 6),
+              if (polls.isEmpty)
+                const Text('Ainda não há sondagens.', style: TextStyle(color: AppColors.textMuted, fontSize: 13))
+              else
+                for (final poll in polls)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(poll.question,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: AppColors.textDark, fontSize: 13.5)),
+                        ),
+                        IconButton(
+                          tooltip: 'Eliminar',
+                          icon: const Icon(Icons.delete_outline, color: AppColors.coral),
+                          onPressed: () => _deleteModeratedPoll(poll),
+                        ),
+                      ],
+                    ),
+                  ),
+            ],
+          );
+        }
+
+        return Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18), boxShadow: AppShadows.soft),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.shield_outlined, color: AppColors.primaryBlue, size: 20),
+                  SizedBox(width: 8),
+                  Text('Moderação de conteúdo', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.textDark)),
+                ],
+              ),
+              const SizedBox(height: 14),
+              body,
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   // ---------------- Aviso oficial ----------------
+
+  Future<void> _pickAnnouncementImage() async {
+    final picker = ImagePicker();
+    final img = await picker.pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 85);
+    if (img != null) setState(() => _announcementImage = img);
+  }
 
   Future<void> _publishAnnouncement() async {
     final content = _announcementController.text.trim();
@@ -390,12 +809,20 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     setState(() => _publishingAnnouncement = true);
     final app = context.read<AppState>();
     final teamId = app.currentUser?.teamId ?? 1;
-    final ok = await app.api.createPost(teamId: teamId, content: content);
+
+    String? mediaUrl;
+    if (_announcementImage != null) {
+      final bytes = await _announcementImage!.readAsBytes();
+      mediaUrl = await app.api.uploadMedia(bytes: bytes, filename: _announcementImage!.name);
+    }
+
+    final ok = await app.api.createPost(teamId: teamId, content: content, mediaUrl: mediaUrl);
     if (!mounted) return;
     setState(() {
       _publishingAnnouncement = false;
       if (ok) {
         _announcementController.clear();
+        _announcementImage = null;
         _myAnnouncementsFuture = app.api.getFeed(teamId).then(
               (posts) => posts.where((p) => p.authorId == app.currentUser?.id).toList(),
             );
@@ -504,19 +931,55 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
 
   Future<void> _editProfile(AppUser? user) async {
     final nameCtrl = TextEditingController(text: user?.name ?? '');
+    Uint8List? pickedBytes;
+    String? pickedName;
+
     final saved = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Editar perfil'),
-        content: TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Nome')),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Guardar')),
-        ],
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Editar perfil'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AvatarEditField(
+                  name: user?.name ?? '',
+                  avatarUrl: user?.avatarUrl,
+                  pickedBytes: pickedBytes,
+                  onPick: () async {
+                    final photo = await pickProfilePhoto();
+                    if (photo == null) return;
+                    setDialogState(() {
+                      pickedBytes = photo.bytes;
+                      pickedName = photo.name;
+                    });
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Nome')),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Guardar')),
+          ],
+        ),
       ),
     );
     if (saved != true || !mounted) return;
-    await context.read<AppState>().updateProfile(name: nameCtrl.text.trim());
+
+    final app = context.read<AppState>();
+    final photoBytes = pickedBytes;
+    String? error;
+    if (photoBytes != null) {
+      final ok = await app.updateAvatar(photoBytes, pickedName ?? 'foto.jpg');
+      if (!ok) error = 'Não foi possível atualizar a foto.';
+    }
+    error ??= await app.updateProfile(name: nameCtrl.text.trim());
+    if (!mounted) return;
+    _snack(error == null, 'Perfil atualizado!', error ?? '');
   }
 
   @override
@@ -556,6 +1019,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(18),
                 children: [
+                  _overviewCard(),
+                  const SizedBox(height: 14),
                   FutureBuilder<AdminTeamProfile>(
                     future: _teamFuture,
                     builder: (context, snap) {
@@ -586,6 +1051,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                   ),
                   const SizedBox(height: 16),
                   _announcementCard(),
+                  const SizedBox(height: 14),
+                  _moderationCard(),
+                  const SizedBox(height: 14),
+                  _inviteCard(),
                   const SizedBox(height: 16),
                   FutureBuilder<List<RosterEntry>>(
                     future: _rosterFuture,
@@ -826,6 +1295,34 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
             decoration: const InputDecoration(hintText: 'Escreve o aviso oficial…'),
           ),
           const SizedBox(height: 12),
+          if (_announcementImage != null)
+            Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Image.file(File(_announcementImage!.path), height: 140, width: double.infinity, fit: BoxFit.cover),
+                ),
+                Positioned(
+                  top: 6,
+                  right: 6,
+                  child: GestureDetector(
+                    onTap: () => setState(() => _announcementImage = null),
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                      child: const Icon(Icons.close, color: Colors.white, size: 16),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          else
+            OutlinedButton.icon(
+              onPressed: _pickAnnouncementImage,
+              icon: const Icon(Icons.image_outlined, size: 18),
+              label: const Text('Adicionar imagem'),
+            ),
+          const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
@@ -1034,6 +1531,19 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                 if (a.guardianName != null) _contactRow(Icons.person_outline, a.guardianName!, a.guardianPhone),
               ],
               const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: a.isActive ? AppColors.amber : AppColors.mint,
+                    side: BorderSide(color: a.isActive ? AppColors.amber : AppColors.mint),
+                  ),
+                  onPressed: () => _toggleMemberActive(a),
+                  icon: Icon(a.isActive ? Icons.lock_outline : Icons.lock_open_outlined, size: 17),
+                  label: Text(a.isActive ? 'Desativar conta' : 'Reativar conta'),
+                ),
+              ),
+              const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(

@@ -106,10 +106,19 @@ class _DmChatScreenState extends State<DmChatScreen> {
 
   Future<void> _toggleRecording() async {
     if (_recording) {
-      final path = await _audioRecorder.stop();
+      // stop() pode nunca devolver nada no macOS (record_macos): com timeout,
+      // a UI sai do estado "a gravar" e mostra erro em vez de ficar presa.
+      String? path;
+      try {
+        path = await _audioRecorder.stop().timeout(const Duration(seconds: 5));
+      } catch (_) {
+        path = null;
+      }
       setState(() => _recording = false);
       if (path != null) {
         await _sendAudio(path);
+      } else {
+        _showError('Não foi possível parar a gravação.');
       }
       return;
     }

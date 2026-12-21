@@ -10,6 +10,7 @@ interface UserAttributes {
   name: string;
   role: UserRole;
   team_id: number | null;
+  is_active: boolean;
   avatar_url: string | null;
   guardian_name: string | null;
   guardian_phone: string | null;
@@ -31,6 +32,7 @@ type UserCreationAttributes = Optional<
   | 'id'
   | 'created_at'
   | 'team_id'
+  | 'is_active'
   | 'avatar_url'
   | 'guardian_name'
   | 'guardian_phone'
@@ -51,6 +53,7 @@ export class User extends Model<UserAttributes, UserCreationAttributes> implemen
   public name!: string;
   public role!: UserRole;
   public team_id!: number | null;
+  public is_active!: boolean;
   public avatar_url!: string | null;
   public guardian_name!: string | null;
   public guardian_phone!: string | null;
@@ -73,6 +76,8 @@ User.init(
     name: { type: DataTypes.STRING(120), allowNull: false },
     role: { type: DataTypes.ENUM('athlete', 'coach', 'admin'), defaultValue: 'athlete' },
     team_id: { type: DataTypes.INTEGER, allowNull: true },
+    // Conta desativada pelo Admin: não consegue entrar nem usar a API.
+    is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     avatar_url: { type: DataTypes.STRING(500), allowNull: true },
     // Relevante sobretudo em desporto jovem — encarregado de educação e
     // contacto de emergência, visíveis ao treinador.

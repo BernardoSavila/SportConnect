@@ -18,6 +18,7 @@ import { PasswordReset } from './PasswordReset';
 import { CoachHistory } from './CoachHistory';
 import { MembershipHistory } from './MembershipHistory';
 import { AuditLog } from './AuditLog';
+import { Invite } from './Invite';
 
 // Associations
 Team.hasMany(User, { foreignKey: 'team_id' });
@@ -123,4 +124,5 @@ export {
   CoachHistory,
   MembershipHistory,
   AuditLog,
+  Invite,
 };

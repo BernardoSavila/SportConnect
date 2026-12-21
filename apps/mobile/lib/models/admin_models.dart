@@ -169,6 +169,7 @@ class RosterEntry {
   final String? emergencyContactPhone;
   final String? guardianName;
   final String? guardianPhone;
+  final bool isActive;
 
   RosterEntry({
     required this.id,
@@ -190,6 +191,7 @@ class RosterEntry {
     this.emergencyContactPhone,
     this.guardianName,
     this.guardianPhone,
+    this.isActive = true,
   });
 
   factory RosterEntry.fromJson(Map<String, dynamic> json) {
@@ -213,6 +215,7 @@ class RosterEntry {
       emergencyContactPhone: json['emergency_contact_phone'],
       guardianName: json['guardian_name'],
       guardianPhone: json['guardian_phone'],
+      isActive: json['is_active'] ?? true,
     );
   }
 }

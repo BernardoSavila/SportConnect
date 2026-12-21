@@ -1,4 +1,7 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:provider/provider.dart';
 import '../models/admin_models.dart';
 import '../services/app_state.dart';
@@ -38,6 +41,23 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
     }
   }
 
+  static const _actionFilters = {
+    'update_team_profile': 'Equipa',
+    'update_coach_profile': 'Treinador',
+    'transfer_coach': 'Transferências',
+    'remove_athlete': 'Remoções',
+  };
+
+  String _query = '';
+  String? _actionFilter;
+
+  bool _matches(AuditLogEntry log) {
+    if (_actionFilter != null && log.action != _actionFilter) return false;
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return '${log.actionLabel} ${log.details ?? ''} ${log.adminName}'.toLowerCase().contains(q);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -49,6 +69,34 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
             subtitle: 'Ações administrativas realizadas',
             watermarkIcon: Icons.fact_check_rounded,
             height: 130,
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.download_rounded, color: Colors.white),
+                tooltip: 'Exportar CSV',
+                onPressed: _exportCsv,
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 4),
+            child: TextField(
+              onChanged: (v) => setState(() => _query = v),
+              decoration: const InputDecoration(
+                hintText: 'Pesquisar por ação, detalhe ou admin',
+                prefixIcon: Icon(Icons.search_rounded),
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 46,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+              children: [
+                _filterChip('Todas', null),
+                for (final e in _actionFilters.entries) _filterChip(e.value, e.key),
+              ],
+            ),
           ),
           Expanded(
             child: FutureBuilder<List<AuditLogEntry>>(
@@ -66,16 +114,62 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
                     ),
                   );
                 }
+                final filtered = logs.where(_matches).toList();
+                if (filtered.isEmpty) {
+                  return const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text('Nenhuma ação corresponde à pesquisa ou ao filtro.', style: TextStyle(color: AppColors.textMuted)),
+                    ),
+                  );
+                }
                 return ListView.separated(
                   padding: const EdgeInsets.all(18),
-                  itemCount: logs.length,
+                  itemCount: filtered.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (context, i) => _logTile(logs[i]),
+                  itemBuilder: (context, i) => _logTile(filtered[i]),
                 );
               },
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Exporta para CSV as ações visíveis (com a pesquisa e o filtro atuais).
+  Future<void> _exportCsv() async {
+    final logs = (await _future).where(_matches).toList();
+    String esc(String v) => '"${v.replaceAll('"', '""')}"';
+    final buf = StringBuffer('\uFEFFData;Ação;Detalhe;Admin\n');
+    for (final l in logs) {
+      buf.writeln([
+        esc(_fmtDateTime(l.createdAt)),
+        esc(l.actionLabel),
+        esc(l.details ?? ''),
+        esc(l.adminName),
+      ].join(';'));
+    }
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/auditoria_${DateTime.now().millisecondsSinceEpoch}.csv');
+    await file.writeAsString(buf.toString());
+    final opened = await launchUrl(Uri.file(file.path));
+    if (!mounted) return;
+    if (!opened) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(behavior: SnackBarBehavior.floating, content: Text('CSV guardado em ${file.path}')),
+      );
+    }
+  }
+
+  Widget _filterChip(String label, String? action) {
+    final selected = _actionFilter == action;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: (_) => setState(() => _actionFilter = action),
       ),
     );
   }

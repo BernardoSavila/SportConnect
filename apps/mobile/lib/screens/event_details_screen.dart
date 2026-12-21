@@ -585,6 +585,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                                 icon: const Icon(Icons.calendar_month_outlined, size: 18),
                                 label: const Text('Adicionar ao calendário'),
                               ),
+                  if (!_isCoach) ...[
                   const SizedBox(height: 28),
                   const Text('A tua presença', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                   const SizedBox(height: 10),
@@ -660,6 +661,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                         ),
                       ],
                     ),
+                  ],
                   ],
                   if (_isCoach) ...[
                     const SizedBox(height: 28),

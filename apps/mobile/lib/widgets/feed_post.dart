@@ -158,7 +158,10 @@ class _FeedPostCardState extends State<FeedPostCard> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     final post = widget.post;
-    final isCoach = context.watch<AppState>().currentUser?.isCoachOrAdmin == true;
+    // Só o autor da publicação pode editar/eliminar (ex.: o treinador não
+    // mexe nos avisos oficiais do admin).
+    final currentUser = context.watch<AppState>().currentUser;
+    final isMine = currentUser != null && post.authorId == currentUser.id;
     final dateFmt = DateFormat('dd/MM/yyyy · HH:mm');
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
@@ -204,7 +207,7 @@ class _FeedPostCardState extends State<FeedPostCard> with SingleTickerProviderSt
                     ],
                   ),
                 ),
-                if (isCoach)
+                if (isMine)
                   PopupMenuButton<String>(
                     icon: const Icon(Icons.more_horiz, color: AppColors.textMuted, size: 20),
                     onSelected: (value) {
@@ -228,6 +231,15 @@ class _FeedPostCardState extends State<FeedPostCard> with SingleTickerProviderSt
               ],
             ),
           ),
+          if (post.isPinned)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: Row(children: [
+                Icon(Icons.push_pin, size: 14, color: AppColors.primaryBlue),
+                SizedBox(width: 4),
+                Text('Fixado no topo', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primaryBlue)),
+              ]),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
             child: Text(post.content, style: const TextStyle(fontSize: 14.5, height: 1.4, color: AppColors.textDark)),
