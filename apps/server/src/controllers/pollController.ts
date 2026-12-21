@@ -126,6 +126,10 @@ export async function votePoll(req: Request, res: Response, next: NextFunction) 
     const pollId = Number(req.params.id);
     const { option_id } = req.body;
     if (!option_id) throw new ApiError(400, 'option_id é obrigatório');
+    // Só os jogadores respondem às sondagens; treinador e admin apenas veem os resultados.
+    if (req.user!.role === 'coach' || req.user!.role === 'admin') {
+      throw new ApiError(403, 'Treinadores e admins não podem votar nas sondagens');
+    }
 
     const option = await PollOption.findOne({ where: { id: option_id, poll_id: pollId } });
     if (!option) throw new ApiError(404, 'Opção não encontrada nesta sondagem');

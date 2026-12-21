@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:webview_flutter/webview_flutter.dart';
@@ -37,8 +38,13 @@ class _MapDialogState extends State<_MapDialog> {
   void initState() {
     super.initState();
     _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(AppColors.background);
+      ..setJavaScriptMode(JavaScriptMode.unrestricted);
+    // No macOS, setBackgroundColor chama setOpaque, que o plugin
+    // webview_flutter_wkwebview não implementa (lança UnimplementedError).
+    // A cor de fundo é só cosmética, então pulamos a chamada nesse caso.
+    if (defaultTargetPlatform != TargetPlatform.macOS) {
+      _controller.setBackgroundColor(AppColors.background);
+    }
     _loadMap();
   }
 
@@ -93,6 +99,8 @@ class _MapDialogState extends State<_MapDialog> {
     .leaflet-control-attribution { background: rgba(10,12,16,0.7) !important; color: #8891A0 !important; font-size: 9px !important; }
     .leaflet-control-attribution a { color: #C6FF3D !important; }
     .leaflet-control-zoom a { background-color: #15181F !important; color: #F3F5F8 !important; border-color: rgba(255,255,255,0.1) !important; }
+    /* Escurece os tiles do OSM (claros) para condizer com o tema da app. */
+    .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.95); }
   </style>
 </head>
 <body>
@@ -100,9 +108,8 @@ class _MapDialogState extends State<_MapDialog> {
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
     var map = L.map('map', { zoomControl: true }).setView([$lat, $lon], 15);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: 'abcd',
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap',
       maxZoom: 19
     }).addTo(map);
     var icon = L.divIcon({

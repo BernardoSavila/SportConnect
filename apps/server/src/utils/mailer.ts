@@ -40,6 +40,32 @@ async function getTransporter(): Promise<nodemailer.Transporter> {
   return transporterPromise;
 }
 
+export async function sendInviteEmail(to: string, teamName: string, token: string, role: 'athlete' | 'coach'): Promise<void> {
+  const transporter = await getTransporter();
+  const papel = role === 'coach' ? 'treinador-adjunto' : 'atleta';
+  const info = await transporter.sendMail({
+    from: '"SportConnect" <no-reply@sportconnect.pt>',
+    to,
+    subject: `Convite para a equipa ${teamName} — SportConnect`,
+    text:
+      `Foste convidado(a) para a equipa ${teamName} no SportConnect como ${papel}.\n\n` +
+      `Para criares a tua conta, abre a app, escolhe "Criar conta" e usa este email (${to}) ` +
+      `e o código de convite:\n\n${token}\n\n` +
+      `O convite é de uso único e expira em 7 dias.`,
+    html:
+      `<p>Foste convidado(a) para a equipa <strong>${teamName}</strong> no SportConnect como <strong>${papel}</strong>.</p>` +
+      `<p>Para criares a tua conta, abre a app, escolhe <em>Criar conta</em> e usa este email (${to}) e o código de convite:</p>` +
+      `<p style="font-size:20px;font-weight:bold;letter-spacing:2px;word-break:break-all;">${token}</p>` +
+      `<p>O convite é de uso único e expira em 7 dias.</p>`,
+  });
+
+  const previewUrl = nodemailer.getTestMessageUrl(info);
+  if (previewUrl) {
+    // eslint-disable-next-line no-console
+    console.log(`\n📧 Email de convite (pré-visualização): ${previewUrl}\n`);
+  }
+}
+
 export async function sendPasswordResetEmail(to: string, name: string, code: string): Promise<void> {
   const transporter = await getTransporter();
   const info = await transporter.sendMail({

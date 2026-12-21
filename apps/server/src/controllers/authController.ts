@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
-import { User, Team, PasswordReset, CoachHistory, MembershipHistory } from '../models';
+import { User, Team, PasswordReset, CoachHistory, MembershipHistory, Invite } from '../models';
 import { ApiError } from '../middleware/error';
 import { sendPasswordResetEmail } from '../utils/mailer';
 
@@ -33,7 +33,7 @@ function toProfile(user: User) {
 
 export async function register(req: Request, res: Response, next: NextFunction) {
   try {
-    const { email, password, name, role, team_id, team_code, team_name } = req.body;
+    const { email, password, name, role, team_id, team_code, team_name, invite_token } = req.body;
     if (!email || !password || !name) {
       throw new ApiError(400, 'email, password e name são obrigatórios');
     }
@@ -42,6 +42,9 @@ export async function register(req: Request, res: Response, next: NextFunction) 
     }
     if (team_code && team_name) {
       throw new ApiError(400, 'Usa apenas um: código de equipa (para entrar numa já existente) ou nome (para criar uma nova)');
+    }
+    if (invite_token && (team_code || team_name)) {
+      throw new ApiError(400, 'Um convite não se combina com código de equipa nem com nome de equipa');
     }
     const existing = await User.findOne({ where: { email } });
     if (existing) {
@@ -52,8 +55,25 @@ export async function register(req: Request, res: Response, next: NextFunction) 
     let resolvedRole = role || 'athlete';
     let newTeam: Team | null = null;
     let isAssistantCoach = false;
+    let invite: Invite | null = null;
 
-    if (team_code) {
+    if (invite_token) {
+      // Convite enviado pelo Admin: o papel e a equipa vêm do convite, não
+      // do que a pessoa envia — assim ninguém se promove a admin com um convite.
+      invite = await Invite.findOne({ where: { token: String(invite_token) } });
+      const valid =
+        invite &&
+        !invite.used_at &&
+        invite.expires_at.getTime() > Date.now() &&
+        invite.email.toLowerCase() === String(email).trim().toLowerCase();
+      if (!valid) throw new ApiError(400, 'Convite inválido, expirado, já usado, ou o email não corresponde ao convite');
+      resolvedTeamId = invite!.team_id;
+      resolvedRole = invite!.role;
+      if (resolvedRole === 'coach') {
+        const existingCoach = await User.findOne({ where: { team_id: invite!.team_id, role: 'coach' } });
+        if (existingCoach) isAssistantCoach = true;
+      }
+    } else if (team_code) {
       const team = await Team.findOne({ where: { invite_code: String(team_code).toUpperCase() } });
       if (!team) throw new ApiError(400, 'Código de equipa inválido');
       resolvedTeamId = team.id;
@@ -103,8 +123,12 @@ export async function register(req: Request, res: Response, next: NextFunction) 
     // Regista a entrada na equipa — só quando entra mesmo por um caminho
     // real de adesão (código ou criação), não no registo de testes com
     // team_id direto.
-    if (team_code || newTeam) {
+    if (team_code || newTeam || invite) {
       await MembershipHistory.create({ team_id: resolvedTeamId!, user_id: user.id, joined_at: new Date() });
+    }
+
+    if (invite) {
+      await invite.update({ used_at: new Date() });
     }
 
     const token = signToken(user);
@@ -132,6 +156,9 @@ export async function login(req: Request, res: Response, next: NextFunction) {
     const valid = await bcrypt.compare(password, user.password_hash);
     if (!valid) {
       throw new ApiError(401, 'Credenciais inválidas');
+    }
+    if (!user.is_active) {
+      throw new ApiError(403, 'Conta desativada. Contacta o administrador da equipa.');
     }
     const token = signToken(user);
     res.status(200).json({ token, user: toProfile(user) });

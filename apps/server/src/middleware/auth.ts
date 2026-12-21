@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import { User } from '../models';
 
 export interface AuthPayload {
   id: number;
@@ -16,7 +17,7 @@ declare global {
   }
 }
 
-export function authenticate(req: Request, res: Response, next: NextFunction) {
+export async function authenticate(req: Request, res: Response, next: NextFunction) {
   const header = req.headers.authorization;
   // A maioria das rotas usa o cabeçalho Authorization normal. Algumas
   // (como o .ics, aberto pela app de calendário externa) não conseguem
@@ -34,6 +35,12 @@ export function authenticate(req: Request, res: Response, next: NextFunction) {
   try {
     const secret = process.env.JWT_SECRET || 'dev-secret';
     const decoded = jwt.verify(token, secret) as AuthPayload;
+    // Um token continua válido até expirar, por isso confirmamos na BD que a
+    // conta não foi desativada entretanto.
+    const account = await User.findByPk(decoded.id, { attributes: ['id', 'is_active'] });
+    if (!account || !account.is_active) {
+      return res.status(401).json({ error: 'Conta desativada ou inexistente' });
+    }
     req.user = decoded;
     next();
   } catch {

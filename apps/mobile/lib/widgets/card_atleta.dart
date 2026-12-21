@@ -30,7 +30,13 @@ class CardAtleta extends StatelessWidget {
     final badgeLabel = isAdmin ? 'Admin' : (isCoach ? 'Treinador' : 'Atleta');
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18), boxShadow: AppShadows.soft),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: AppShadows.soft,
+        // Destaque para o treinador
+        border: isCoach ? Border.all(color: AppColors.primaryBlue, width: 1.5) : null,
+      ),
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(18),

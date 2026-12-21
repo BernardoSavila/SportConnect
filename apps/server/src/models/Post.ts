@@ -10,10 +10,11 @@ interface PostAttributes {
   // Aviso oficial do Admin — destacado visualmente no feed,
   // distinto dos avisos normais do treinador.
   is_official: boolean;
+  is_pinned: boolean;
   created_at?: Date;
 }
 
-type PostCreationAttributes = Optional<PostAttributes, 'id' | 'created_at' | 'media_url' | 'is_official'>;
+type PostCreationAttributes = Optional<PostAttributes, 'id' | 'created_at' | 'media_url' | 'is_official' | 'is_pinned'>;
 
 export class Post extends Model<PostAttributes, PostCreationAttributes> implements PostAttributes {
   public id!: number;
@@ -22,6 +23,7 @@ export class Post extends Model<PostAttributes, PostCreationAttributes> implemen
   public content!: string;
   public media_url!: string | null;
   public is_official!: boolean;
+  public is_pinned!: boolean;
   public readonly created_at!: Date;
 }
 
@@ -33,6 +35,7 @@ Post.init(
     content: { type: DataTypes.TEXT, allowNull: false },
     media_url: { type: DataTypes.STRING(500), allowNull: true },
     is_official: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    is_pinned: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     created_at: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
   },
   { sequelize, tableName: 'posts', timestamps: false }

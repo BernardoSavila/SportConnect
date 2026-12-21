@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart' show MediaType;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 // dart:io não existe na Web — só é importado quando não estamos a correr
 // no browser, via a verificação kIsWeb antes de qualquer uso de Platform.
@@ -161,6 +162,7 @@ class ApiService {
     String? teamCode,
     int? teamId,
     String? teamName,
+    String? inviteToken,
   }) async {
     final res = await http
         .post(
@@ -174,6 +176,7 @@ class ApiService {
             'team_code': teamCode,
             'team_id': teamId,
             'team_name': teamName,
+            'invite_token': inviteToken,
           }),
         )
         .timeout(const Duration(seconds: 8));
@@ -444,11 +447,12 @@ class ApiService {
 
   /// Edita o texto e/ou a imagem de uma publicação existente (apenas
   /// treinador).
-  Future<bool> updatePost(int postId, {String? content, String? mediaUrl}) async {
+  Future<bool> updatePost(int postId, {String? content, String? mediaUrl, bool? isPinned}) async {
     try {
       final body = <String, dynamic>{};
       if (content != null) body['content'] = content;
       if (mediaUrl != null) body['media_url'] = mediaUrl;
+      if (isPinned != null) body['is_pinned'] = isPinned;
 
       final res = await http
           .patch(Uri.parse('$baseUrl/posts/$postId'), headers: await _authHeaders(), body: jsonEncode(body))
@@ -488,6 +492,34 @@ class ApiService {
     }
   }
 
+  /// Tipo MIME a partir da extensão. Tem de bater com ALLOWED_MIME do servidor
+  /// (imagens JPEG/PNG/WEBP/GIF e áudio M4A/AAC/MP3/WAV/WEBM/3GP).
+  MediaType _mediaTypeFor(String filename) {
+    final ext = filename.split('.').last.toLowerCase();
+    switch (ext) {
+      case 'png':
+        return MediaType('image', 'png');
+      case 'webp':
+        return MediaType('image', 'webp');
+      case 'gif':
+        return MediaType('image', 'gif');
+      case 'm4a':
+        return MediaType('audio', 'm4a');
+      case 'aac':
+        return MediaType('audio', 'aac');
+      case 'mp3':
+        return MediaType('audio', 'mpeg');
+      case 'wav':
+        return MediaType('audio', 'wav');
+      case 'webm':
+        return MediaType('audio', 'webm');
+      case '3gp':
+        return MediaType('audio', '3gpp');
+      default:
+        return MediaType('image', 'jpeg');
+    }
+  }
+
   /// Faz upload de uma imagem (bytes + nome de ficheiro) e devolve o URL
   /// público para usar como `media_url` num post. Usa multipart/form-data.
   Future<String?> uploadMedia({required List<int> bytes, required String filename}) async {
@@ -496,7 +528,14 @@ class ApiService {
       final request = http.MultipartRequest('POST', uri);
       final token = await getToken();
       if (token != null) request.headers['Authorization'] = 'Bearer $token';
-      request.files.add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
+      // Sem contentType o http envia application/octet-stream e o servidor
+      // rejeita (400) — e este método engole o erro, publicando sem imagem.
+      request.files.add(http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: filename,
+        contentType: _mediaTypeFor(filename),
+      ));
       final streamed = await request.send().timeout(const Duration(seconds: 15));
       final res = await http.Response.fromStream(streamed);
       if (res.statusCode == 201) {
@@ -1029,6 +1068,51 @@ class ApiService {
       return data.map((e) => RosterEntry.fromJson(e)).toList();
     }
     throw Exception('Não foi possível obter o plantel.');
+  }
+
+  /// Convida alguém por email para a equipa. Devolve `null` em sucesso ou a
+  /// mensagem de erro do servidor.
+  Future<String?> inviteMember({required String email, required String role}) async {
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$baseUrl/admin/invites'),
+            headers: await _authHeaders(),
+            body: jsonEncode({'email': email, 'role': role}),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode == 201) return null;
+      return _errorMessage(res, 'Não foi possível enviar o convite.');
+    } catch (_) {
+      return 'Sem ligação ao servidor.';
+    }
+  }
+
+  /// Desativa ou reativa uma conta da equipa. Devolve `null` em sucesso ou o erro.
+  Future<String?> setMemberActive(int userId, bool active) async {
+    try {
+      final res = await http
+          .patch(
+            Uri.parse('$baseUrl/admin/members/$userId/active'),
+            headers: await _authHeaders(),
+            body: jsonEncode({'active': active}),
+          )
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) return null;
+      return _errorMessage(res, 'Não foi possível alterar a conta.');
+    } catch (_) {
+      return 'Sem ligação ao servidor.';
+    }
+  }
+
+  String _errorMessage(http.Response res, String fallback) {
+    try {
+      final data = jsonDecode(res.body);
+      final msg = data is Map ? (data['error'] ?? data['message']) : null;
+      return msg is String ? msg : fallback;
+    } catch (_) {
+      return fallback;
+    }
   }
 
   /// URL do relatório geral em PDF — pronto a abrir com [url_launcher],

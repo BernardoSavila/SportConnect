@@ -373,7 +373,8 @@ class _PollCard extends StatelessWidget {
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: GestureDetector(
-                onTap: () => onVote(o.id),
+                // O treinador vê os resultados mas não responde (só os jogadores votam).
+                onTap: isCoach ? null : () => onVote(o.id),
                 child: Stack(
                   children: [
                     Container(

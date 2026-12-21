@@ -30,6 +30,7 @@ CREATE TABLE users (
   name VARCHAR(120) NOT NULL,
   role ENUM('athlete','coach','admin') DEFAULT 'athlete',
   team_id INT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
   avatar_url VARCHAR(500) NULL,
   guardian_name VARCHAR(120) NULL,
   guardian_phone VARCHAR(30) NULL,
@@ -43,6 +44,20 @@ CREATE TABLE users (
   coach_notes TEXT NULL,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE SET NULL
+);
+
+-- Convites de uso único enviados pelo Admin por email.
+CREATE TABLE invites (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  team_id INT NOT NULL,
+  email VARCHAR(255) NOT NULL,
+  role ENUM('athlete','coach') NOT NULL,
+  token VARCHAR(64) UNIQUE NOT NULL,
+  expires_at DATETIME NOT NULL,
+  used_at DATETIME NULL,
+  created_by INT NOT NULL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE
 );
 
 -- Regista quem treinou cada equipa, e quando — gerido pelo Admin
@@ -93,6 +108,7 @@ CREATE TABLE posts (
   content TEXT NOT NULL,
   media_url VARCHAR(500),
   is_official BOOLEAN NOT NULL DEFAULT FALSE,
+  is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE,
   FOREIGN KEY (author_id) REFERENCES users(id)

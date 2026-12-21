@@ -14,6 +14,8 @@ import {
   getSeasonComparison,
   getAuditLog,
   getAdminReport,
+  createInvite,
+  setMemberActive,
 } from '../controllers/adminController';
 
 const router = Router();
@@ -28,6 +30,8 @@ router.get('/coach-history', authenticate, requireRole('admin'), getCoachHistory
 router.post('/coach-history/transfer', authenticate, requireRole('admin'), transferCoach);
 router.get('/stats', authenticate, requireRole('admin'), getAdminStats);
 router.get('/roster', authenticate, requireRole('admin'), getTeamRoster);
+router.post('/invites', authenticate, requireRole('admin'), createInvite);
+router.patch('/members/:userId/active', authenticate, requireRole('admin'), setMemberActive);
 router.delete('/roster/:userId', authenticate, requireRole('admin'), removeAthlete);
 router.get('/membership-history', authenticate, requireRole('admin'), getMembershipHistory);
 router.get('/season-comparison', authenticate, requireRole('admin'), getSeasonComparison);

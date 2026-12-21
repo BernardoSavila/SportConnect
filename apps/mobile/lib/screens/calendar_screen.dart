@@ -19,7 +19,6 @@ class CalendarScreen extends StatefulWidget {
 
 class _CalendarScreenState extends State<CalendarScreen> {
   late Future<List<TeamEvent>> _future;
-  late Future<List<TeamEvent>> _savedFuture;
   bool _showPast = false;
 
   @override
@@ -32,7 +31,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final app = context.read<AppState>();
     final teamId = app.currentUser?.teamId ?? 1;
     _future = app.api.getEvents(teamId);
-    _savedFuture = app.api.getSavedEvents();
   }
 
   Future<void> _refresh() async {
@@ -65,10 +63,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 padding: const EdgeInsets.only(bottom: 12),
                 children: [
                   FutureBuilder<List<TeamEvent>>(
-                    future: _savedFuture,
+                    future: _future,
                     builder: (context, snapshot) {
                       return MonthCalendar(
-                        savedEvents: snapshot.data ?? [],
+                        events: snapshot.data ?? [],
                         onEventTap: _openEvent,
                       );
                     },

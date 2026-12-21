@@ -25,7 +25,7 @@ export async function listFeed(req: Request, res: Response, next: NextFunction) 
   try {
     const teamId = Number(req.query.teamId);
     if (!teamId) throw new ApiError(400, 'teamId é obrigatório');
-    const posts = await Post.findAll({ where: { team_id: teamId }, order: [['created_at', 'DESC']] });
+    const posts = await Post.findAll({ where: { team_id: teamId }, order: [['is_pinned', 'DESC'], ['created_at', 'DESC']] });
     const result = await withLikeInfo(posts, req.user!.id);
     res.status(200).json(result);
   } catch (err) {
@@ -62,13 +62,22 @@ export async function updatePost(req: Request, res: Response, next: NextFunction
     if (post.team_id !== req.user!.team_id) {
       throw new ApiError(403, 'Só podes editar publicações da tua equipa');
     }
+    // Só o autor (ou o admin) pode editar: o treinador não edita avisos do admin.
+    if (post.author_id !== req.user!.id && req.user!.role !== 'admin') {
+      throw new ApiError(403, 'Só podes editar as tuas próprias publicações');
+    }
 
-    const { content, media_url } = req.body;
+    const { content, media_url, is_pinned } = req.body;
     if (content !== undefined) {
       if (!content) throw new ApiError(400, 'content não pode ficar vazio');
       post.content = content;
     }
     if (media_url !== undefined) post.media_url = media_url;
+    if (is_pinned !== undefined) {
+      // Fixar no topo do feed é só para o admin.
+      if (req.user!.role !== 'admin') throw new ApiError(403, 'Só o admin pode fixar publicações');
+      post.is_pinned = Boolean(is_pinned);
+    }
 
     await post.save();
     const [result] = await withLikeInfo([post], req.user!.id);
@@ -85,6 +94,10 @@ export async function deletePost(req: Request, res: Response, next: NextFunction
     if (!post) throw new ApiError(404, 'Publicação não encontrada');
     if (post.team_id !== req.user!.team_id) {
       throw new ApiError(403, 'Só podes eliminar publicações da tua equipa');
+    }
+    // Só o autor (ou o admin) pode eliminar: o treinador não elimina avisos do admin.
+    if (post.author_id !== req.user!.id && req.user!.role !== 'admin') {
+      throw new ApiError(403, 'Só podes eliminar as tuas próprias publicações');
     }
 
     await PostLike.destroy({ where: { post_id: post.id } });

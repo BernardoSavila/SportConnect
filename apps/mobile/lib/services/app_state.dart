@@ -77,6 +77,7 @@ class AppState extends ChangeNotifier {
     String? teamCode,
     int? teamId,
     String? teamName,
+    String? inviteToken,
   }) async {
     final (user, inviteCode, isAssistantCoach) = await api.register(
       name: name,
@@ -86,6 +87,7 @@ class AppState extends ChangeNotifier {
       teamCode: teamCode,
       teamId: teamId,
       teamName: teamName,
+      inviteToken: inviteToken,
     );
     currentUser = user;
     notifyListeners();

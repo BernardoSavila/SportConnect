@@ -4,16 +4,16 @@ import '../models/event.dart';
 import '../theme/app_theme.dart';
 
 /// Calendário mensal dedicado (em vez de abrir o Google Calendar externo) —
-/// mostra um círculo nos dias em que o atleta "adicionou ao calendário" um
-/// treino/jogo. Tocar num dia circulado mostra mais informação do evento.
+/// mostra um círculo nos dias com treinos/jogos da equipa. Se houver mais de
+/// um evento no mesmo dia, tocar no dia abre uma lista para escolher qual ver.
 class MonthCalendar extends StatefulWidget {
   const MonthCalendar({
     super.key,
-    required this.savedEvents,
+    required this.events,
     required this.onEventTap,
   });
 
-  final List<TeamEvent> savedEvents;
+  final List<TeamEvent> events;
   final void Function(TeamEvent event) onEventTap;
 
   @override
@@ -38,7 +38,7 @@ class _MonthCalendarState extends State<MonthCalendar> {
 
   Map<int, List<TeamEvent>> get _eventsByDay {
     final map = <int, List<TeamEvent>>{};
-    for (final e in widget.savedEvents) {
+    for (final e in widget.events) {
       if (e.startTime.year == _visibleMonth.year && e.startTime.month == _visibleMonth.month) {
         map.putIfAbsent(e.startTime.day, () => []).add(e);
       }

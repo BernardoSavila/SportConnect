@@ -8,6 +8,7 @@ class FeedPost {
   final int likesCount;
   final bool likedByMe;
   final bool isOfficial;
+  final bool isPinned;
 
   FeedPost({
     required this.id,
@@ -19,6 +20,7 @@ class FeedPost {
     this.likesCount = 0,
     this.likedByMe = false,
     this.isOfficial = false,
+    this.isPinned = false,
   });
 
   FeedPost copyWith({int? likesCount, bool? likedByMe}) {
@@ -32,6 +34,7 @@ class FeedPost {
       likesCount: likesCount ?? this.likesCount,
       likedByMe: likedByMe ?? this.likedByMe,
       isOfficial: isOfficial,
+      isPinned: isPinned,
     );
   }
 
@@ -46,6 +49,7 @@ class FeedPost {
       likesCount: json['likes_count'] ?? 0,
       likedByMe: json['liked_by_me'] ?? false,
       isOfficial: json['is_official'] ?? false,
+      isPinned: json['is_pinned'] ?? false,
     );
   }
 }

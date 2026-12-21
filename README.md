@@ -6,13 +6,13 @@
 
 **A tua equipa, sempre ligada.**
 
-Plataforma de gestão de equipas desportivas amadoras — aplicação móvel em Flutter
-com comunicação em tempo real, sobre uma API REST em Node.js/TypeScript.
+Gestão de equipas desportivas amadoras: comunicação, calendário, presenças e
+evolução do atleta, numa única aplicação.
 
 [![CI](https://github.com/BernardoSavila/SportConnect/actions/workflows/ci.yml/badge.svg)](https://github.com/BernardoSavila/SportConnect/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/testes-85%20passed-2DD4BF)
-![Node](https://img.shields.io/badge/Node.js-20-339933?logo=node.js&logoColor=white)
+![Tests](https://img.shields.io/badge/testes-124%20passed-2DD4BF)
 ![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white)
+![Node](https://img.shields.io/badge/Node.js-20-339933?logo=node.js&logoColor=white)
 ![MySQL](https://img.shields.io/badge/MySQL-8-4479A1?logo=mysql&logoColor=white)
 ![License](https://img.shields.io/badge/licença-MIT-lightgrey)
 
@@ -22,174 +22,83 @@ com comunicação em tempo real, sobre uma API REST em Node.js/TypeScript.
 
 ---
 
-## Índice
-
-- [Sobre o projeto](#sobre-o-projeto)
-- [Funcionalidades](#funcionalidades)
-- [Arquitetura e stack](#arquitetura-e-stack)
-- [Estrutura do repositório](#estrutura-do-repositório)
-- [Como correr o projeto](#como-correr-o-projeto)
-- [Testes](#testes)
-- [API](#api)
-- [Notificações push / Firebase](#notificações-push--firebase)
-- [Percurso do projeto](#percurso-do-projeto-projeto-i--projeto-ii)
-- [Roadmap](#roadmap)
-- [Autores](#autores)
-
----
-
 ## Sobre o projeto
 
-Equipas amadoras gerem-se hoje espalhadas por três sítios diferentes: um
-grupo de WhatsApp para avisos, uma folha de Excel para presenças e
-estatísticas, e um calendário à parte sem nenhuma ligação a quem confirmou
-o quê. O **SportConnect** junta tudo isto num único ecossistema —
-comunicação, calendário e evolução do atleta — com três perfis bem
-definidos:
+Muitas equipas amadoras gerem-se entre grupos de mensagens, folhas de cálculo e
+calendários separados. O SportConnect junta tudo isto num só lugar, com três perfis:
 
-- **Atleta** — confirma presenças, consulta o calendário, comunica com a
-  equipa (chat de grupo, mensagens privadas, sondagens) e acompanha a sua
-  própria evolução (estatísticas, conquistas, ranking).
-- **Treinador** — cria e gere eventos, publica avisos, atribui pontos,
-  regista estatísticas de jogo e tem acesso aos contactos de emergência da
-  equipa.
-- **Admin** — supervisiona a equipa, mantém a ficha institucional e a
-  do treinador atualizadas, regista o histórico de treinadores ao longo do
-  tempo, e gera o relatório geral da época.
+| Perfil | O que faz |
+|---|---|
+| **Atleta** | Confirma presenças, acompanha o calendário, comunica com a equipa e consulta a sua evolução (estatísticas, conquistas, ranking). |
+| **Treinador** | Cria e gere eventos, publica avisos e sondagens, regista estatísticas de jogo e atribui pontos. |
+| **Admin** | Supervisiona a equipa, gere o plantel e os convites, mantém o histórico de treinadores e gera relatórios. |
 
-Desenvolvido como projeto académico (Licenciatura em Engenharia
-Informática, IPCB/ESTCB), ao longo de dois semestres — **Projeto I**
-(fundações e protótipo) e **Projeto II** (implementação completa).
+Projeto académico da Licenciatura em Engenharia Informática (IPCB/ESTCB).
 
 ## Funcionalidades
 
-<table>
-<tr><td valign="top" width="50%">
+- **Eventos e presenças:** treinos e jogos, confirmação de presença com lista de espera
+  automática, calendário pessoal e exportação para `.ics`.
+- **Comunicação em tempo real:** chat de equipa e mensagens privadas (texto, imagem e áudio).
+- **Comunidade:** feed de avisos com imagem e gostos, sondagens e publicações fixadas.
+- **Gamificação:** pontos por assiduidade, ranking da equipa, conquistas e metas.
+- **Gestão da equipa (Admin):** convites por email, ativação e desativação de contas,
+  histórico de treinadores, auditoria de ações e relatórios em PDF.
+- **Conta:** registo com código de convite ou criação de equipa, recuperação de password
+  por código, e perfil com foto.
 
-**Autenticação e conta**
-- Registo com código de convite, ou criação de equipa nova
-- Login com JWT, passwords com hash bcrypt
-- Recuperação de password por código de 6 dígitos (email, válido 15 min)
-- Editar perfil e mudar password dentro da app
-
-**Eventos e presenças**
-- Criar, editar, duplicar e cancelar treinos/jogos
-- Confirmação de presença com **lista de espera automática**
-- Promoção automática da lista de espera quando alguém desiste
-- Calendário mensal pessoal, exportação para `.ics`
-- Registo de estatísticas de jogo (golos, assistências, minutos)
-- Mapa do evento embutido na aplicação
-
-</td><td valign="top" width="50%">
-
-**Comunicação em tempo real**
-- Chat de equipa e mensagens privadas (Socket.io)
-- Texto, imagem e mensagens de áudio
-- Indicador de mensagens não lidas
-- Lembretes automáticos (tarefa agendada) para presenças pendentes
-
-**Comunidade e gamificação**
-- Feed de avisos com imagem e gostos, editável/eliminável pelo treinador
-- Sondagens de escolha múltipla com resultado em tempo real
-- Pontos automáticos (assiduidade) + atribuição manual pelo treinador
-- Ranking da equipa e histórico de conquistas
-- Contactos de emergência por atleta (visibilidade restrita)
-- Relatório mensal em PDF
-
-**Painel de Admin**
-- Painel único e informativo — sem navegação por separadores como
-  Atleta/Treinador, é o "centro de comando" da equipa
-- Ficha institucional da equipa e ficha do treinador (editáveis), com
-  data de início de época
-- Plantel com estatísticas individuais minuciosas por atleta (presença,
-  pontos, golos, assistências, minutos, contactos de emergência) e
-  remoção de atletas, com histórico de entradas/saídas
-- Troca de treinador com **histórico completo** (nunca apaga, só fecha e
-  abre novos registos)
-- Avisos oficiais no feed, destacados visualmente dos avisos do treinador
-- Comparação de estatísticas entre períodos de treinador
-- **Registo de auditoria** de todas as ações administrativas
-- Relatório geral da época em PDF (preto e branco, com tabelas)
-
-</td></tr>
-</table>
-
-## Arquitetura e stack
+## Arquitetura
 
 ```
-┌──────────────────────┐        HTTPS/JSON          ┌──────────────────────────┐
-│      App Móvel        │ ─────────────────────────▶ │        API REST           │
-│   Flutter · Dart       │ ◀───────────────────────── │  Node.js · TypeScript     │
-│   Provider (estado)    │        Socket.io           │  Express · JWT · bcrypt   │
-└──────────────────────┘ ◀═══════════════════════════▶└─────────────┬────────────┘
-                              tempo real (chat/DM)                    │ Sequelize (ORM)
-                                                                       ▼
-                                                          ┌──────────────────────┐
-                                                          │        MySQL 8         │
-                                                          │   19 entidades          │
-                                                          └──────────────────────┘
-
-   Dev infra: Docker Compose (MySQL + Adminer)        CI: GitHub Actions (lint + 124 testes + build)
+┌─────────────────────┐   HTTPS / JSON    ┌───────────────────────────┐
+│     App móvel        │ ────────────────▶ │        API REST            │
+│  Flutter · Dart      │ ◀──────────────── │  Node.js · TypeScript      │
+│  Provider            │    Socket.io      │  Express · JWT · Sequelize │
+└─────────────────────┘ ◀═══════════════▶ └─────────────┬─────────────┘
+                              tempo real                 │
+                                                         ▼
+                                                ┌─────────────────┐
+                                                │     MySQL 8      │
+                                                └─────────────────┘
 ```
-
-Detalhe completo e justificação das escolhas técnicas em
-[`docs/architecture.md`](docs/architecture.md).
 
 | Camada | Tecnologias |
 |---|---|
-| **Mobile** | Flutter/Dart, Provider, `webview_flutter` (mapa), `image_picker`, `record`/`audioplayers` |
-| **Backend** | Node.js, TypeScript, Express, Sequelize, Socket.io, JWT, bcrypt, multer, nodemailer, node-cron |
-| **Dados** | MySQL 8 (produção/dev via Docker), SQLite em memória (testes) |
-| **Qualidade** | Jest + Supertest (124 testes automatizados), Postman (exploratórios), ESLint, GitHub Actions |
+| **App** | Flutter (Dart), Provider, `webview_flutter`, `image_picker`, `record`, `audioplayers` |
+| **API** | Node.js, TypeScript, Express, Sequelize, Socket.io, JWT, bcrypt, multer, nodemailer |
+| **Dados** | MySQL 8 (Docker em desenvolvimento) · SQLite em memória (testes) |
+| **Qualidade** | Jest + Supertest (124 testes), ESLint, GitHub Actions |
+
+A arquitetura e as decisões técnicas estão descritas em [`docs/architecture.md`](docs/architecture.md).
 
 ## Estrutura do repositório
 
 ```
 SportConnect/
-├─ apps/
-│  ├─ mobile/                 # Flutter — app Android/iOS
-│  │  └─ lib/
-│  │     ├─ screens/          # 22 ecrãs (+ diálogos: editar perfil, contactos, etc.)
-│  │     ├─ widgets/          # Componentes reutilizáveis
-│  │     ├─ models/           # Modelos de dados vindos da API
-│  │     ├─ services/         # ApiService, ChatService
-│  │     └─ theme/            # Sistema de design (tema escuro "volt")
-│  └─ server/                 # API Node.js + TypeScript
-│     └─ src/
-│        ├─ routes/           # 16 grupos de rotas, 59 endpoints
-│        ├─ controllers/      # Lógica de negócio
-│        ├─ models/           # 19 entidades Sequelize
-│        └─ middleware/       # Autenticação JWT, tratamento de erros
-│     └─ tests/                # 15 suites, 124 testes (Jest + Supertest)
-├─ infra/
-│  └─ docker-compose.yml      # MySQL + Adminer para desenvolvimento local
-├─ docs/
-│  ├─ architecture.md         # Arquitetura e justificação das escolhas
-│  ├─ requirements.md         # Requisitos e user stories
-│  ├─ openapi.yaml            # Especificação da API (OpenAPI 3)
-│  ├─ firebase-notifications.md  # Estado das notificações push (FCM)
-│  ├─ testing/                # Documentação completa da estratégia de testes
-│  ├─ db/                     # Schema SQL, seed de dados, diagrama ER
-│  ├─ screenshots/            # Capturas de ecrã reais da aplicação
-│  └─ wireframes/             # Protótipos originais (baixa fidelidade)
-└─ .github/workflows/ci.yml   # Lint + testes + build automáticos
+├── apps/
+│   ├── mobile/          # App Flutter (Android, iOS e macOS)
+│   └── server/          # API Node.js + TypeScript
+├── infra/               # Docker Compose (MySQL + Adminer)
+├── docs/                # Arquitetura, requisitos, OpenAPI, testes, base de dados
+└── .github/workflows/   # Integração contínua
 ```
 
 ## Como correr o projeto
 
-### 1. Base de dados (Docker)
+**Pré-requisitos:** Docker, Node.js 20+, Flutter 3.x.
+
+### 1. Base de dados
 
 ```bash
 cd infra
 docker compose up -d
 ```
 
-Arranca o MySQL na porta `3306` (schema e dados de exemplo carregados
-automaticamente) e o [Adminer](http://localhost:8080) para inspecionar a
-base de dados (sistema: MySQL, servidor: `db`, utilizador: `root`,
-password: `root`).
+O MySQL fica em `localhost:3306` com o esquema e os dados de exemplo carregados.
+O [Adminer](http://localhost:8080) permite inspecionar a base de dados
+(servidor `db`, utilizador `root`, password `root`).
 
-### 2. API (Node.js/TypeScript)
+### 2. API
 
 ```bash
 cd apps/server
@@ -198,8 +107,23 @@ npm install
 npm run dev
 ```
 
-A API fica disponível em `http://localhost:3000` (`GET /health` para
-confirmar). Contas de teste (password `Password123`):
+A API fica em `http://localhost:3000` (`GET /health` confirma que está a correr).
+
+### 3. App
+
+```bash
+cd apps/mobile
+flutter pub get
+flutter run
+```
+
+Por omissão, a app liga-se a `localhost:3000` (macOS, iOS e web) e a `10.0.2.2:3000`
+no emulador Android. Para um dispositivo físico, altera o `baseUrl` em
+`lib/services/api_service.dart` para o IP do computador que corre a API.
+
+### Contas de teste
+
+Password de todas: `Password123`
 
 | Email | Papel |
 |---|---|
@@ -208,20 +132,7 @@ confirmar). Contas de teste (password `Password123`):
 | `atleta1@sportconnect.pt` | Atleta |
 | `atleta2@sportconnect.pt` | Atleta |
 
-Código de convite de equipa de teste: `SPORT1`.
-
-### 3. App móvel (Flutter)
-
-```bash
-cd apps/mobile
-flutter pub get
-flutter run
-```
-
-Por omissão, a app liga-se a `http://10.0.2.2:3000` (alias do `localhost`
-usado pelo emulador Android). Para dispositivo físico ou simulador iOS,
-edita `baseUrl` em `lib/services/api_service.dart` para o IP da máquina
-que corre a API. Mais detalhes em [`apps/mobile/README.md`](apps/mobile/README.md).
+Código de convite da equipa de teste: `SPORT1`.
 
 ## Testes
 
@@ -230,55 +141,34 @@ cd apps/server
 npm test
 ```
 
-**124 testes automatizados, 15 suites, 100% a passar** — correm contra
-SQLite em memória, não precisam do Docker. Cobrem autenticação, equipas,
-eventos (incluindo lista de espera e edição/cancelamento), chat,
-gamificação, sondagens (incluindo edição), publicações, e o Painel de
-Admin (ficha institucional, histórico de treinadores e mais).
+**124 testes em 15 suites**, a correr sobre SQLite em memória (não precisam do Docker).
+Cobrem autenticação, equipas, eventos, chat, gamificação, sondagens, publicações e o
+painel de Admin. A estratégia completa, incluindo testes exploratórios e de segurança,
+está em [`docs/testing/README.md`](docs/testing/README.md).
 
-Documentação completa da estratégia de testes — incluindo os testes
-manuais/exploratórios feitos com Postman, os testes funcionais na app
-móvel e os testes de segurança e desempenho — em
-[`docs/testing/README.md`](docs/testing/README.md).
+## Documentação
 
-## API
-
-A API expõe 59 *endpoints* em 16 grupos de rotas (`/auth`, `/teams`,
-`/events`, `/feed`, `/posts`, `/users`, `/ranking`, `/devices`, `/chat`,
-`/media`, `/achievements`, `/polls`, `/reports`, `/messages/direct`,
-`/reminders`, `/admin`). Especificação completa (OpenAPI 3) em
-[`docs/openapi.yaml`](docs/openapi.yaml).
-
-## Notificações push / Firebase
-
-O modelo `DeviceToken` e o *endpoint* `POST /devices/register-token` já
-guardam os tokens dos dispositivos — mas o **envio real** de notificações
-não está ligado. É importante não confundir isto com o chat, que **já
-funciona em tempo real via Socket.io**, sem depender do Firebase.
-
-Detalhe completo do que falta e como ligar o Firebase Cloud Messaging em
-[`docs/firebase-notifications.md`](docs/firebase-notifications.md).
-
-## Percurso do projeto (Projeto I → Projeto II)
-
-- **Projeto I** — fundações: modelação de requisitos, arquitetura,
-  protótipo de baixa fidelidade, esqueleto da API e da app com dados
-  mockados, ~10 testes automatizados iniciais.
-- **Projeto II** — implementação completa: todas as funcionalidades
-  acima a funcionar de ponta a ponta, comunicação em tempo real,
-  gamificação, edição/cancelamento de eventos/avisos/sondagens,
-  recuperação de password, 124 testes automatizados, relatório técnico
-  completo (capítulos de implementação e testes) e apresentação final.
+| Documento | Conteúdo |
+|---|---|
+| [`docs/architecture.md`](docs/architecture.md) | Arquitetura e justificação das escolhas técnicas |
+| [`docs/requirements.md`](docs/requirements.md) | Requisitos e histórias de utilizador |
+| [`docs/openapi.yaml`](docs/openapi.yaml) | Especificação da API (OpenAPI 3) |
+| [`docs/db/`](docs/db) | Esquema SQL, dados de exemplo e diagrama ER |
+| [`docs/firebase-notifications.md`](docs/firebase-notifications.md) | Estado das notificações push |
 
 ## Roadmap
 
-- [ ] Notificações push nativas (Firebase Cloud Messaging — ver acima)
-- [ ] Recuperação de password por hiperligação, como alternativa ao código
-- [ ] Suporte iOS validado em dispositivo físico
-- [ ] Testes automatizados do lado mobile (`flutter test`)
-- [ ] Múltiplas equipas geridas pelo mesmo Admin (hoje, um por equipa)
+- [ ] Notificações push (Firebase Cloud Messaging)
+- [ ] Testes automatizados da app (`flutter test`)
+- [ ] Migrações de base de dados (em vez de `sequelize.sync()`)
+- [ ] Revisão de segurança do cadastro por código de equipa
+- [ ] Suporte a várias equipas por Admin
 
 ## Autores
 
 **Bernardo Ávila** · **Gabriel Inácio**
 Licenciatura em Engenharia Informática — Instituto Politécnico de Castelo Branco
+
+## Licença
+
+Distribuído sob a licença MIT. Ver [`LICENSE`](LICENSE).
