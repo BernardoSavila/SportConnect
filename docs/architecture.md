@@ -13,14 +13,14 @@
                               chat de equipa e mensagens privadas)    ▼
                                                             ┌──────────────────────┐
                                                             │        MySQL 8         │
-                                                            │  19 entidades:          │
+                                                            │  20 entidades:          │
                                                             │  users, teams, events,  │
                                                             │  attendance, posts,     │
                                                             │  achievements, polls,   │
                                                             │  chat_messages, ...     │
                                                             └──────────────────────┘
 
-              CI: GitHub Actions (lint + 85 testes + build)
+              CI: GitHub Actions (lint + 124 testes + build)
               Dev infra: Docker Compose (MySQL + Adminer)
 
               Trabalho futuro (fora de âmbito do Projeto II):
@@ -60,7 +60,7 @@
   utilizadores.
 - **Docker Compose**: ambiente de desenvolvimento reprodutível (MySQL +
   Adminer) sem instalação manual.
-- **GitHub Actions**: lint + 85 testes automáticos + build em cada
+- **GitHub Actions**: lint + 124 testes automáticos + build em cada
   *push*/*PR*.
 - **Firebase Cloud Messaging (trabalho futuro)**: reservado
   especificamente para o envio de notificações push nativas — não para o
@@ -73,24 +73,27 @@
 ```
 src/
 ├─ config/       # ligação à BD, variáveis de ambiente
-├─ models/       # 19 entidades Sequelize — User, Team, Event, Attendance,
+├─ models/       # 20 entidades Sequelize — User, Team, Event, Attendance,
 │                # Post, PostLike, Achievement, DeviceToken, ChatMessage,
 │                # Poll, PollOption, PollVote, GameStat, DirectMessage,
 │                # SavedEvent, PasswordReset, CoachHistory,
-│                # MembershipHistory, AuditLog
+│                # MembershipHistory, AuditLog, Invite
 ├─ middleware/   # autenticação JWT, verificação de role, tratamento de erros
 ├─ controllers/  # lógica de negócio de cada recurso
-├─ routes/       # definição dos 46 endpoints REST, em 15 grupos
+├─ routes/       # definição dos 48 endpoints REST, em 14 ficheiros
 ├─ realtime.ts   # configuração do Socket.io (chat + mensagens privadas)
 └─ ...
 
-tests/           # 14 suites, 85 testes (Jest + Supertest)
+tests/           # 15 suites, 124 testes (Jest + Supertest)
 ```
 
 ## 4. Segurança
 
 - Passwords com `bcrypt`.
 - JWT assinado com segredo em variável de ambiente (`JWT_SECRET`).
+  **Atenção:** hoje existe um valor de reserva (`'dev-secret'`) no código, usado
+  se a variável não estiver definida. Em produção o servidor deve recusar
+  arrancar sem `JWT_SECRET` (por corrigir).
 - Middleware `authenticate` valida o token em rotas protegidas;
   middleware `requireRole` restringe por papel (`athlete`/`coach`/`admin`).
 - Autorização também verificada ao nível dos dados — por exemplo, um
@@ -100,8 +103,10 @@ tests/           # 14 suites, 85 testes (Jest + Supertest)
   minutos, guardado apenas como *hash* SHA-256; a resposta do pedido de
   recuperação é sempre a mesma mensagem, exista ou não conta associada ao
   email (evita enumeração de contas).
-- Contactos de emergência de um atleta só visíveis a ele próprio e ao
-  treinador da sua equipa.
+- Contactos de emergência de um atleta só visíveis a ele próprio, ao
+  treinador da sua equipa e ao admin.
 - Validação de *input* nos *controllers* (campos obrigatórios, tipos,
   enums).
 - Helmet + CORS configurados no Express.
+- O Socket.io aceita qualquer origem (`cors: '*'`); deve ser restringido
+  antes de produção (por corrigir).
